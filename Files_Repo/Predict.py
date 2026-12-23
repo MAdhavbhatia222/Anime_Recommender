@@ -1,56 +1,56 @@
-from flask import Flask, request, jsonify, render_template, redirect, url_for
+import os
 import pickle
+from flask import Flask, request, jsonify, render_template
 import pandas as pd
+from sklearn.metrics.pairwise import linear_kernel
+from Training import create_similarity_matrix
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
 
+
 def load_model_and_data():
-    # Load the cosine similarity matrix
-    with open('cosine_sim.pkl', 'rb') as f:
-        cosine_sim = pickle.load(f)
+    data = pd.read_csv(os.path.join(BASE_DIR, 'Anime_Data_Final.csv'))
+    tfidf_path = os.path.join(BASE_DIR, 'tfidf_matrix.pkl')
+    indices_path = os.path.join(BASE_DIR, 'indices.pkl')
 
-    # Load the indices mapping
-    with open('indices.pkl', 'rb') as f:
-        indices = pickle.load(f)
+    if os.path.exists(tfidf_path) and os.path.exists(indices_path):
+        with open(tfidf_path, 'rb') as f:
+            tfidf_matrix = pickle.load(f)
+        with open(indices_path, 'rb') as f:
+            indices = pickle.load(f)
+    else:
+        tfidf_matrix, indices = create_similarity_matrix(data, output_dir=BASE_DIR)
 
-    # Load your dataset here (adjust the path/filename as needed)
-    data = pd.read_csv('Anime_Data_Final.csv')
+    return tfidf_matrix, indices, data
 
-    return cosine_sim, indices, data
 
-cosine_sim, indices, data = load_model_and_data()
+tfidf_matrix, indices, data = load_model_and_data()
 
-def get_recommendations(title, cosine_sim, indices):
-    # Get the index of the anime that matches the title
+
+def get_recommendations(title, tfidf_matrix, indices):
     idx = indices[title]
+    if isinstance(idx, (pd.Series, list)):
+        idx = idx.iloc[0] if hasattr(idx, 'iloc') else idx[0]
 
-    # Get the pairwise similarity scores of all anime with that anime
-    sim_scores = list(enumerate(cosine_sim[idx]))
-
-    # Sort the anime based on the similarity scores
+    sim_scores = list(enumerate(linear_kernel(tfidf_matrix[idx], tfidf_matrix).flatten()))
     sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)
-
-    # Get the scores of the 10 most similar anime
-    sim_scores = sim_scores[1:11]
-
-    # Get the anime indices
-    anime_indices = [i[0] for i in sim_scores]
-    
-    anime_indices = [i for i in anime_indices if i != idx]
-    
-    # Return the top 10 most similar anime
+    anime_indices = [i[0] for i in sim_scores if i[0] != idx][:10]
     return data['NAME'].iloc[anime_indices]
-    
+
+
 @app.route('/')
 def index():
     return render_template('index.html')
 
+
 @app.route('/autocomplete', methods=['GET'])
 def autocomplete():
-    search = request.args.get('q')
-    query = data['NAME'][data['NAME'].str.contains(search, case=False, na=False)]
-    suggestions = query.tolist()
-    return jsonify(matching_results=suggestions)
+    search = request.args.get('q', '')
+    if not search:
+        return jsonify(matching_results=[])
+    query = data['NAME'][data['NAME'].str.contains(search, case=False, na=False, regex=False)]
+    return jsonify(matching_results=query.tolist())
 
 
 @app.route('/recommend', methods=['GET'])
@@ -58,7 +58,7 @@ def recommend():
     title = request.args.get('title', default='', type=str)
     if title:
         try:
-            recommendations = get_recommendations(title, cosine_sim, indices)
+            recommendations = get_recommendations(title, tfidf_matrix, indices)
             if recommendations.empty:
                 raise KeyError
         except KeyError:
@@ -70,4 +70,5 @@ def recommend():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=9696)
+    debug_mode = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true")
+    app.run(debug=debug_mode, host='0.0.0.0', port=9696)

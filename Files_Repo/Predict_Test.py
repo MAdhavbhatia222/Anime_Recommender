@@ -8,7 +8,7 @@ anime_title = {"title": "Naruto"}
 
 try:
     # Make a GET request to the Flask app
-    response = requests.get(url, params=anime_title)
+    response = requests.get(url, params=anime_title, timeout=10)
 
     # Check if the request was successful
     if response.status_code == 200:
