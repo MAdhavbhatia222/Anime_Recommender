@@ -1,30 +1,26 @@
+import os
+import pickle
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
-import pickle
 
-def create_similarity_matrix(data):
-    # Replace NaN in 'GENRE' with an empty string
-    data['GENRE'] = data['GENRE'].fillna('')
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-    # Creating the TF-IDF matrix
+
+def create_similarity_matrix(data, output_dir=BASE_DIR):
+    genres = data['GENRE'].fillna('')
     tfidf = TfidfVectorizer(stop_words='english')
-    tfidf_matrix = tfidf.fit_transform(data['GENRE'])
+    tfidf_matrix = tfidf.fit_transform(genres)
 
-    # Compute the cosine similarity matrix
-    cosine_sim = linear_kernel(tfidf_matrix, tfidf_matrix)
+    with open(os.path.join(output_dir, 'tfidf_matrix.pkl'), 'wb') as f:
+        pickle.dump(tfidf_matrix, f)
 
-    # Save the cosine similarity matrix
-    with open('cosine_sim.pkl', 'wb') as f:
-        pickle.dump(cosine_sim, f)
-
-    # Create and save the indices mapping
     indices = pd.Series(data.index, index=data['NAME']).to_dict()
-    with open('indices.pkl', 'wb') as f:
+    with open(os.path.join(output_dir, 'indices.pkl'), 'wb') as f:
         pickle.dump(indices, f)
 
-# Load data
-data = pd.read_csv('Anime_Data_Final.csv')
+    return tfidf_matrix, indices
 
-# Uncomment the following line after loading your data
-create_similarity_matrix(data)
+
+if __name__ == '__main__':
+    data = pd.read_csv(os.path.join(BASE_DIR, 'Anime_Data_Final.csv'))
+    create_similarity_matrix(data)

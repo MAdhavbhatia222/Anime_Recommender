@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+Files_Repo/tfidf_matrix.pkl
+Files_Repo/cosine_sim.pkl
